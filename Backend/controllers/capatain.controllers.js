@@ -171,3 +171,81 @@ module.exports.logoutCaptain = async (req, res, next) => {
     return next(error);
   }
 };
+// Update captain online/offline status
+module.exports.updateCaptainStatus = async (req, res, next) => {
+    try {
+        const { status } = req.body;
+
+        if (!['active', 'inactive'].includes(status)) {
+            return res.status(400).json({
+                message: 'Status must be active or inactive'
+            });
+        }
+
+        const captain = await captainModel.findByIdAndUpdate(
+            req.captain._id,
+            { status },
+            { new: true, runValidators: true }
+        ).select('-password');
+
+        if (!captain) {
+            return res.status(404).json({
+                message: 'Captain not found'
+            });
+        }
+
+        return res.status(200).json({
+            message: `Captain is now ${status}`,
+            captain
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+
+// Save captain GPS location
+module.exports.updateCaptainLocation = async (req, res, next) => {
+    try {
+        const lat = Number(req.body.lat);
+        const lng = Number(req.body.lng);
+
+        const validCoordinates =
+            Number.isFinite(lat) &&
+            Number.isFinite(lng) &&
+            lat >= -90 &&
+            lat <= 90 &&
+            lng >= -180 &&
+            lng <= 180;
+
+        if (!validCoordinates) {
+            return res.status(400).json({
+                message: 'Valid latitude and longitude are required'
+            });
+        }
+
+        const captain = await captainModel.findByIdAndUpdate(
+            req.captain._id,
+            {
+                location: {
+                    lat,
+                    long: lng
+                }
+            },
+            { new: true, runValidators: true }
+        ).select('-password');
+
+        if (!captain) {
+            return res.status(404).json({
+                message: 'Captain not found'
+            });
+        }
+
+        return res.status(200).json({
+            message: 'Captain location updated',
+            captain
+        });
+    } catch (error) {
+        return next(error);
+    }
+};

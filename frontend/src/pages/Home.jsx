@@ -122,6 +122,13 @@ const calculateDistance = (start, end) => {
 
     return distance;
 };
+<RecentTrips
+  onRebook={(ride) => {
+    // Pass the previous pickup/destination into your existing booking form.
+    setPickupAddress(ride.pickupAddress);
+    setDestinationAddress(ride.destinationAddress);
+  }}
+/>
 
 const calculateFare = (vehicle, distance) => {
     const estimatedFare = Math.max(

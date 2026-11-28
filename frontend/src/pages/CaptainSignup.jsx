@@ -1,6 +1,7 @@
 
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+
 import {
   Eye,
   EyeOff,
@@ -28,10 +29,16 @@ import { useCaptain } from '../context/CaptainContext';
 const CaptainSignup = () => {
   const navigate = useNavigate();
 
-  const { setCaptain, isLoading, setIsLoading, error, setError } =
-    useCaptain();
+  const {
+    setCaptain,
+    isLoading,
+    setIsLoading,
+    error,
+    setError,
+  } = useCaptain();
 
   const [showPassword, setShowPassword] = useState(false);
+  const [success, setSuccess] = useState('');
 
   const [formData, setFormData] = useState({
     firstName: '',
@@ -45,8 +52,7 @@ const CaptainSignup = () => {
     vehicleType: '',
   });
 
-  const [success, setSuccess] = useState('');
-
+  // Update form fields
   const updateField = (event) => {
     const { name, value } = event.target;
 
@@ -55,9 +61,16 @@ const CaptainSignup = () => {
       [name]: value,
     }));
 
-    if (error) setError(null);
+    if (error) {
+      setError(null);
+    }
+
+    if (success) {
+      setSuccess('');
+    }
   };
 
+  // Validate form
   const validateForm = () => {
     const {
       firstName,
@@ -113,6 +126,7 @@ const CaptainSignup = () => {
     return null;
   };
 
+  // Submit captain registration
   const submitHandler = async (event) => {
     event.preventDefault();
 
@@ -136,8 +150,11 @@ const CaptainSignup = () => {
           firstName: formData.firstName.trim(),
           lastName: formData.lastName.trim(),
         },
+
         email: formData.email.trim().toLowerCase(),
+
         password: formData.password,
+
         vehicle: {
           color: formData.vehicleColor.trim(),
           plate: formData.vehiclePlate.trim().toUpperCase(),
@@ -147,21 +164,31 @@ const CaptainSignup = () => {
         },
       };
 
-      const { data } = await api.post('/captains/register', payload);
+      // Send registration request
+      const { data } = await api.post(
+        '/captains/register',
+        payload
+      );
 
+      // Verify backend response
       if (!data?.captain || !data?.token) {
         throw new Error(
           'Registration response is incomplete. Please check your backend.'
         );
       }
 
+      // Save captain details in context
       setCaptain(data.captain);
 
+      // Save token and captain role
       saveLoginSession(data.token, 'captain');
 
-      setSuccess('Your captain account has been created successfully!');
+      setSuccess(
+        'Your captain account has been created successfully!'
+      );
 
-      navigate('/home', { replace: true });
+      // Redirect to captain dashboard
+      navigate('/captain-home', { replace: true });
 
     } catch (requestError) {
       console.error(
@@ -183,6 +210,7 @@ const CaptainSignup = () => {
     }
   };
 
+  // Available vehicle types
   const vehicleOptions = [
     {
       value: 'car',
@@ -207,7 +235,8 @@ const CaptainSignup = () => {
   const inputClass =
     'mt-2 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm outline-none transition focus:border-black focus:bg-white focus:ring-2 focus:ring-black/5';
 
-  const labelClass = 'block text-sm font-semibold text-neutral-800';
+  const labelClass =
+    'block text-sm font-semibold text-neutral-800';
 
   return (
     <main className="min-h-screen bg-neutral-100 px-4 py-8 sm:px-6">
@@ -215,7 +244,10 @@ const CaptainSignup = () => {
 
         {/* Header */}
         <header className="mb-7 flex items-center justify-between">
-          <Link to="/" className="text-3xl font-extrabold tracking-tight">
+          <Link
+            to="/"
+            className="text-3xl font-extrabold tracking-tight"
+          >
             Uber
           </Link>
 
@@ -241,7 +273,10 @@ const CaptainSignup = () => {
             </p>
           </div>
 
-          <form onSubmit={submitHandler} className="space-y-8 p-6 sm:p-9">
+          <form
+            onSubmit={submitHandler}
+            className="space-y-8 p-6 sm:p-9"
+          >
 
             {/* Personal Information */}
             <section>
@@ -254,6 +289,7 @@ const CaptainSignup = () => {
                   <h2 className="font-bold text-neutral-900">
                     Personal information
                   </h2>
+
                   <p className="text-xs text-neutral-500">
                     Enter your basic details.
                   </p>
@@ -261,8 +297,10 @@ const CaptainSignup = () => {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
+
                 <label className={labelClass}>
                   First name
+
                   <input
                     required
                     minLength={3}
@@ -277,6 +315,7 @@ const CaptainSignup = () => {
 
                 <label className={labelClass}>
                   Last name
+
                   <input
                     required
                     minLength={3}
@@ -288,8 +327,10 @@ const CaptainSignup = () => {
                     className={inputClass}
                   />
                 </label>
+
               </div>
 
+              {/* Email */}
               <label className={`${labelClass} mt-4`}>
                 Email address
 
@@ -312,6 +353,7 @@ const CaptainSignup = () => {
                 </div>
               </label>
 
+              {/* Password */}
               <label className={`${labelClass} mt-4`}>
                 Password
 
@@ -335,11 +377,19 @@ const CaptainSignup = () => {
 
                   <button
                     type="button"
-                    onClick={() => setShowPassword((previous) => !previous)}
+                    onClick={() =>
+                      setShowPassword((previous) => !previous)
+                    }
                     className="absolute right-4 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-black"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={
+                      showPassword ? 'Hide password' : 'Show password'
+                    }
                   >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    {showPassword ? (
+                      <EyeOff size={18} />
+                    ) : (
+                      <Eye size={18} />
+                    )}
                   </button>
                 </div>
 
@@ -362,14 +412,17 @@ const CaptainSignup = () => {
                   <h2 className="font-bold text-neutral-900">
                     Vehicle information
                   </h2>
+
                   <p className="text-xs text-neutral-500">
                     Tell us about the vehicle you drive.
                   </p>
                 </div>
               </div>
 
+              {/* Vehicle Model */}
               <label className={labelClass}>
                 Vehicle model
+
                 <input
                   required
                   minLength={2}
@@ -382,6 +435,8 @@ const CaptainSignup = () => {
               </label>
 
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
+
+                {/* Vehicle Color */}
                 <label className={labelClass}>
                   Vehicle color
 
@@ -403,6 +458,7 @@ const CaptainSignup = () => {
                   </div>
                 </label>
 
+                {/* Number Plate */}
                 <label className={labelClass}>
                   Number plate
 
@@ -423,8 +479,10 @@ const CaptainSignup = () => {
                     />
                   </div>
                 </label>
+
               </div>
 
+              {/* Passenger Capacity */}
               <label className={`${labelClass} mt-4`}>
                 Passenger capacity
 
@@ -448,53 +506,63 @@ const CaptainSignup = () => {
                 </div>
               </label>
 
+              {/* Vehicle Type */}
               <div className="mt-5">
                 <h3 className="mb-3 text-sm font-semibold text-neutral-800">
                   Select vehicle type
                 </h3>
 
                 <div className="grid grid-cols-3 gap-3">
-                  {vehicleOptions.map(({ value, label, description, Icon }) => {
-                    const selected = formData.vehicleType === value;
+                  {vehicleOptions.map(
+                    ({ value, label, description, Icon }) => {
+                      const selected =
+                        formData.vehicleType === value;
 
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        onClick={() =>
-                          setFormData((previous) => ({
-                            ...previous,
-                            vehicleType: value,
-                          }))
-                        }
-                        className={`flex flex-col items-center rounded-2xl border p-4 text-center transition ${
-                          selected
-                            ? 'border-black bg-black text-white shadow-lg'
-                            : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-400'
-                        }`}
-                        aria-pressed={selected}
-                      >
-                        <Icon size={27} />
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => {
+                            setFormData((previous) => ({
+                              ...previous,
+                              vehicleType: value,
+                            }));
 
-                        <span className="mt-2 text-sm font-bold">
-                          {label}
-                        </span>
-
-                        <span
-                          className={`mt-1 text-[10px] ${
-                            selected ? 'text-neutral-300' : 'text-neutral-500'
+                            if (error) {
+                              setError(null);
+                            }
+                          }}
+                          className={`flex flex-col items-center rounded-2xl border p-4 text-center transition ${
+                            selected
+                              ? 'border-black bg-black text-white shadow-lg'
+                              : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-400'
                           }`}
+                          aria-pressed={selected}
                         >
-                          {description}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <Icon size={27} />
+
+                          <span className="mt-2 text-sm font-bold">
+                            {label}
+                          </span>
+
+                          <span
+                            className={`mt-1 text-[10px] ${
+                              selected
+                                ? 'text-neutral-300'
+                                : 'text-neutral-500'
+                            }`}
+                          >
+                            {description}
+                          </span>
+                        </button>
+                      );
+                    }
+                  )}
                 </div>
               </div>
             </section>
 
-            {/* Error / Success */}
+            {/* Error Message */}
             {error && (
               <div
                 className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
@@ -504,6 +572,7 @@ const CaptainSignup = () => {
               </div>
             )}
 
+            {/* Success Message */}
             {success && (
               <div
                 className="flex items-center gap-2 rounded-xl bg-green-50 p-4 text-sm text-green-700"
@@ -514,7 +583,7 @@ const CaptainSignup = () => {
               </div>
             )}
 
-            {/* Submit */}
+            {/* Submit Button */}
             <button
               type="submit"
               disabled={isLoading}
@@ -535,6 +604,7 @@ const CaptainSignup = () => {
 
             <p className="text-center text-sm text-neutral-600">
               Already have an account?{' '}
+
               <Link
                 to="/captain-login"
                 className="font-semibold text-black underline underline-offset-4"
@@ -542,6 +612,7 @@ const CaptainSignup = () => {
                 Login
               </Link>
             </p>
+
           </form>
         </section>
 
@@ -555,6 +626,7 @@ const CaptainSignup = () => {
         >
           Register as a rider instead
         </Link>
+
       </div>
     </main>
   );

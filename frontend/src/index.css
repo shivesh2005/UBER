@@ -64,3 +64,27 @@ button {
         display: none;
     }
 }
+.rider-map-pin {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: white;
+  background: #2563eb;
+  border: 3px solid white;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  box-shadow: 0 2px 8px #0004;
+}
+
+.captain-map-car {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: white;
+  border: 2px solid #111827;
+  border-radius: 50%;
+  font-size: 23px;
+  box-shadow: 0 2px 8px #0004;
+}

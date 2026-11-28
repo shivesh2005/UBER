@@ -70,7 +70,7 @@ const CaptainLogin = () => {
       setPassword('');
 
       // Navigate to captain home
-      navigate('/home', { replace: true });
+      navigate('/captain-home', { replace: true });
 
     } catch (requestError) {
       console.error(

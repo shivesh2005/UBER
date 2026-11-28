@@ -2,118 +2,130 @@ const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 
-// Adjust these three paths/exports if yours differ.
-const captainModel = require('./models/captain.model');
-const userModel = require('./models/user.model');
+const Captain = require('./models/captain.model');
+const User = require('./models/user.model');
+const Ride = require('./models/ride.model');
 const BlackListToken = require('./models/blackListToken.model');
 
 let io;
 
-const isValidCoord = (lat, lng) =>
-  Number.isFinite(lat) && Number.isFinite(lng) &&
-  lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+const validLocation = (location = {}) => {
+  const lat = Number(location.lat ?? location.ltd);
+  const lng = Number(location.lng);
+
+  return Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 && lat <= 90 &&
+    lng >= -180 && lng <= 180
+    ? { lat, lng }
+    : null;
+};
+
+const rideRoom = (rideId) => `ride:${rideId}`;
+
+async function authenticateSocket(socket, next) {
+  try {
+    const token = socket.handshake.auth?.token;
+
+    if (!token) return next(new Error('Authentication required'));
+    if (await BlackListToken.findOne({ token })) {
+      return next(new Error('Token revoked'));
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const id = decoded.id || decoded._id;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return next(new Error('Invalid account id'));
+    }
+
+    const captain = await Captain.findById(id).select('_id');
+    if (captain) {
+      socket.data = { role: 'captain', id: String(captain._id) };
+      return next();
+    }
+
+    const user = await User.findById(id).select('_id');
+    if (user) {
+      socket.data = { role: 'user', id: String(user._id) };
+      return next();
+    }
+
+    return next(new Error('Account not found'));
+  } catch {
+    return next(new Error('Invalid socket token'));
+  }
+}
 
 function initializeSocket(server) {
   io = new Server(server, {
-    cors: { origin: '*', methods: ['GET', 'POST'] },
-  });
-
-  // Authenticate every socket with the same JWT used by the REST API.
-  io.use(async (socket, next) => {
-    try {
-      const token = socket.handshake.auth?.token;
-      if (!token) return next(new Error('Authentication required'));
-
-      if (await BlackListToken.findOne({ token })) {
-        return next(new Error('Token is no longer valid'));
-      }
-
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      const id = decoded._id || decoded.id;
-
-      const captain = await captainModel.findById(id);
-      if (captain) {
-        socket.data = { role: 'captain', id: String(captain._id) };
-        return next();
-      }
-      const user = await userModel.findById(id);
-      if (user) {
-        socket.data = { role: 'user', id: String(user._id) };
-        return next();
-      }
-      return next(new Error('Account not found'));
-    } catch {
-      return next(new Error('Invalid token'));
+    cors: {
+      origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+      methods: ['GET', 'POST']
     }
   });
+
+  io.use(authenticateSocket);
 
   io.on('connection', async (socket) => {
     const { role, id } = socket.data;
 
+    // The socket joins only rooms for rides that belong to this account.
+    const rideQuery = role === 'captain'
+      ? { captain: id, status: { $in: ['accepted', 'ongoing'] } }
+      : { user: id, status: { $in: ['accepted', 'ongoing'] } };
+
+    const activeRides = await Ride.find(rideQuery).select('_id').lean();
+    activeRides.forEach((ride) => socket.join(rideRoom(String(ride._id))));
+
     if (role === 'captain') {
-      await captainModel.findByIdAndUpdate(id, { socketId: socket.id });
+      socket.on('update-location-captain', async (payload = {}) => {
+        const location = validLocation(payload.location);
+        if (!location) return;
 
-      // Captain -> server: "here is my position"
-      socket.on('captain:location', async ({ lat, lng, heading } = {}) => {
-        lat = Number(lat);
-        lng = Number(lng);
-        if (!isValidCoord(lat, lng)) return;
+        // Only this captain's assigned active rides are eligible.
+        const rides = await Ride.find({
+          captain: id,
+          status: { $in: ['accepted', 'ongoing'] }
+        }).select('_id').lean();
 
-        await captainModel.findByIdAndUpdate(id, {
-          location: { lat, long: lng },
-          status: 'active',
+        for (const ride of rides) {
+          io.to(rideRoom(String(ride._id))).emit('captain-location-updated', {
+            rideId: String(ride._id),
+            captainId: id,
+            location
+          });
+        }
+
+        // Store the latest position for the captain's own profile/dashboard.
+        await Captain.findByIdAndUpdate(id, {
+          location: { lat: location.lat, long: location.lng }
         });
-
-        io.to(`captain:${id}`).emit('captain:location', {
-          captainId: id,
-          lat,
-          lng,
-          heading: Number.isFinite(Number(heading)) ? Number(heading) : null,
-          at: Date.now(),
-        });
-      });
-
-      socket.on('disconnect', async () => {
-        await captainModel.findByIdAndUpdate(id, { socketId: null, status: 'inactive' });
-        io.to(`captain:${id}`).emit('captain:offline', { captainId: id });
       });
     }
 
     if (role === 'user') {
-      // Rider -> server: "let me watch this captain"
-      socket.on('rider:track', async ({ captainId } = {}) => {
-        if (!mongoose.isValidObjectId(captainId)) return;
+      socket.on('join-active-ride', async ({ rideId } = {}) => {
+        if (!mongoose.isValidObjectId(rideId)) return;
 
-        // TODO: once you have a Ride model, only allow this if the captain
-        // is assigned to a ride that belongs to this rider (socket.data.id).
-        const captain = await captainModel
-          .findById(captainId)
-          .select('location vehicle status');
-        if (!captain) return socket.emit('rider:track-error', { message: 'Captain not found' });
+        const ride = await Ride.findOne({
+          _id: rideId,
+          user: id,
+          status: { $in: ['accepted', 'ongoing'] }
+        }).select('_id captain').lean();
 
-        socket.join(`captain:${captainId}`);
-
-        // Send the last known position straight away.
-        if (captain.location?.lat != null && captain.location?.long != null) {
-          socket.emit('captain:location', {
-            captainId,
-            lat: captain.location.lat,
-            lng: captain.location.long,
-            heading: null,
-            at: Date.now(),
-          });
+        if (!ride) {
+          socket.emit('tracking-error', { message: 'Active ride not found' });
+          return;
         }
-        socket.emit('rider:track-started', {
-          captainId,
-          vehicleType: captain.vehicle?.vehicleType,
-          status: captain.status,
-        });
-      });
 
-      socket.on('rider:untrack', ({ captainId } = {}) => {
-        socket.leave(`captain:${captainId}`);
+        socket.join(rideRoom(String(ride._id)));
       });
     }
+
+    socket.on('disconnect', () => {
+      // Socket.IO automatically removes the socket from its rooms.
+    });
   });
 
   return io;
